@@ -18,7 +18,6 @@ import os
 import re
 import json
 import socket
-import base64
 import datetime
 import hmac
 import urllib.parse
@@ -67,10 +66,10 @@ QUERY_DOMAINS_BASE = os.environ.get(
 
 PORT = int(os.environ.get("PORT", "8787"))
 
-# ---- 访问保护（HTTP Basic Auth）----
-# 部署到公网（Vercel）时必须设置 APP_USERNAME / APP_PASSWORD，否则一律拒绝访问。
+# ---- 访问保护（访问密钥）----
+# 页面本身公开；前端调用 /api/* 时通过 X-Radar-Key 请求头带上这个访问密钥。
+# 部署到 Vercel 时必须设置 APP_PASSWORD，否则所有 API 请求一律拒绝（fail closed）。
 # 本地运行不设置 APP_PASSWORD 时保持免密，方便开发调试。
-APP_USERNAME = os.environ.get("APP_USERNAME", "radar").strip() or "radar"
 APP_PASSWORD = os.environ.get("APP_PASSWORD", "")
 ON_VERCEL = bool(os.environ.get("VERCEL"))
 
@@ -421,25 +420,23 @@ def extract_links(tweet):
 
 
 def _is_authorized(headers):
-    """校验 HTTP Basic 凭据。
+    """校验访问密钥。
 
+    前端调 /api/* 时通过 X-Radar-Key 请求头带访问密钥；
+    也接受 Authorization: Bearer <key>（方便脚本 / curl 调用）。
     未设置 APP_PASSWORD 时：本地放行；在 Vercel 上一律拒绝（fail closed），
     避免忘记配置密码导致公开可访问。
     """
     if not APP_PASSWORD:
         return not ON_VERCEL
-    raw = headers.get("Authorization", "") or ""
-    if not raw.startswith("Basic "):
+    key = (headers.get("X-Radar-Key", "") or "").strip()
+    if not key:
+        auth = (headers.get("Authorization", "") or "").strip()
+        if auth.lower().startswith("bearer "):
+            key = auth[7:].strip()
+    if not key:
         return False
-    try:
-        decoded = base64.b64decode(raw[6:].strip(), validate=True).decode("utf-8")
-    except Exception:
-        return False
-    user, sep, password = decoded.partition(":")
-    if not sep:
-        return False
-    return (hmac.compare_digest(user.encode("utf-8"), APP_USERNAME.encode("utf-8"))
-            and hmac.compare_digest(password.encode("utf-8"), APP_PASSWORD.encode("utf-8")))
+    return hmac.compare_digest(key.encode("utf-8"), APP_PASSWORD.encode("utf-8"))
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -455,23 +452,18 @@ class Handler(BaseHTTPRequestHandler):
         pass  # 安静点
 
     def _check_auth(self):
-        """未通过 Basic Auth 时回 401 并返回 False（调用方应直接 return）。"""
+        """未通过密钥校验时回 401 JSON 并返回 False（调用方应直接 return）。
+
+        故意不发 WWW-Authenticate，避免浏览器弹原生登录框；
+        前端自己弹 Popover 输入访问密钥。
+        """
         if _is_authorized(self.headers):
             return True
-        body = "需要登录才能访问 Twitter Trend Radar".encode("utf-8")
-        self.send_response(401)
-        self.send_header("WWW-Authenticate", 'Basic realm="Trend Radar", charset="UTF-8"')
-        self.send_header("Content-Type", "text/plain; charset=utf-8")
-        self.send_header("Content-Length", str(len(body)))
-        self.send_header("Cache-Control", "no-store")
-        self.end_headers()
-        self.wfile.write(body)
+        self._send_json({"error": "unauthorized",
+                         "message": "需要访问密钥（X-Radar-Key）"}, 401)
         return False
 
     def do_GET(self):
-        if not self._check_auth():
-            return
-
         parsed = urllib.parse.urlparse(self.path)
         qs = urllib.parse.parse_qs(parsed.query)
 
@@ -488,6 +480,10 @@ class Handler(BaseHTTPRequestHandler):
                 self.wfile.write(body)
             except FileNotFoundError:
                 self._send_json({"error": "index.html not found"}, 404)
+            return
+
+        # 首页公开（不再用浏览器 Basic Auth 弹窗）；所有 API 都要校验访问密钥。
+        if not self._check_auth():
             return
 
         # 健康检查 / key 状态

@@ -86,8 +86,12 @@ python3 server.py
 ### 4. 部署到 Vercel（可选）
 
 仓库已带好 Vercel 部署配置。Vercel 会把根目录的 `server.py` 识别为 Python
-入口，它的 `Handler` 负责**所有**路由 —— 页面以及 `/api/status`、`/api/search`、
-`/api/enrich` —— 因此写在 `Handler` 里的 HTTP Basic Auth 会把它们一起保护起来。
+入口，它的 `Handler` 负责页面以及 `/api/status`、`/api/search`、`/api/enrich`。
+页面公开，但每个 API 请求都需要访问密钥。
+
+第一次点「扫一遍全部」时，按钮下方会弹出一个 Popover 输入框：填入访问密钥即可。
+密钥会保存在当前浏览器（localStorage），之后请求自动通过 `X-Radar-Key` 请求头
+带上它；密钥不对或没带时 API 返回 HTTP 401。
 
 1. Fork 本仓库，在 Vercel 导入这个 fork（保留自动识别出的 Python preset 即可）。
 2. 部署前添加环境变量：
@@ -95,12 +99,14 @@ python3 server.py
 | 变量 | 值 |
 |------|-----|
 | `AISA_API_KEY` | 你的 AISA Twitter 搜索 key |
-| `APP_USERNAME` | HTTP Basic Auth 用户名（默认 `radar`） |
-| `APP_PASSWORD` | 一个足够强的密码 — 页面和所有 `/api/*` 接口都需要它 |
+| `APP_PASSWORD` | 访问密钥（一个足够强的密码）— 在扫描 Popover 里输入它 |
 
-Vercel 上必须设置 `APP_PASSWORD`，没设时所有请求一律拒绝（fail closed）。
+Vercel 上必须设置 `APP_PASSWORD`，没设时所有 API 请求一律拒绝（fail closed）。
 其它 API key 仍然是可选的。`vercel.json` 把 `outputDirectory` 指向空的
-`public/`，避免有静态页面可以绕过鉴权。然后部署即可。
+`public/`，避免有静态页面可以绕过 API 校验。然后部署即可。
+
+右上角的 **主题** 下拉框可选 跟随系统 / 深色 / 浅色，选择保存在 localStorage
+（`radar.theme`）；「跟随系统」跟随 `prefers-color-scheme`。
 
 ---
 
@@ -121,8 +127,7 @@ Vercel 上必须设置 `APP_PASSWORD`，没设时所有请求一律拒绝（fail
 | 变量 | 说明 | 默认 |
 |------|------|------|
 | `AISA_API_KEY` | Twitter 搜索 key（必需） | — |
-| `APP_USERNAME` | HTTP Basic Auth 用户名（Vercel 部署用） | `radar` |
-| `APP_PASSWORD` | HTTP Basic Auth 密码（Vercel 上必需；本地不设则免密） | — |
+| `APP_PASSWORD` | 访问密钥，随 `X-Radar-Key` 请求头发送（Vercel 上必需；本地不设则免密） | — |
 | `AITDK_API_KEY` | 域名流量 key（可选） | — |
 | `QUERY_DOMAINS_KEY` | 域名注册时间 key（可选） | — |
 | `PORT` | 监听端口 | `8787` |

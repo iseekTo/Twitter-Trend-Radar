@@ -98,9 +98,12 @@ Open the URL printed in the terminal (default http://127.0.0.1:8787) and start s
 ### 4. Deploy on Vercel (optional)
 
 This repo is Vercel-ready. Vercel detects the root `server.py` as the Python
-entrypoint, so its `Handler` serves **every** route — the UI plus `/api/status`,
-`/api/search` and `/api/enrich`. That means the HTTP Basic Auth check inside
-`Handler` protects all of them.
+entrypoint, so its `Handler` serves the UI and `/api/status`, `/api/search`,
+`/api/enrich`. The UI is public; every API request needs the access key.
+The first time you click "扫一遍全部", a popover opens under the button with an
+input box. Enter the access key there — it is saved in your browser
+(localStorage) and sent as the `X-Radar-Key` header. A wrong/missing key gets
+HTTP 401.
 
 1. Fork this repo and import the fork in Vercel (leave the auto-detected Python preset as is).
 2. Add these Environment Variables before deploying:
@@ -108,13 +111,15 @@ entrypoint, so its `Handler` serves **every** route — the UI plus `/api/status
 | Variable | Value |
 |----------|-------|
 | `AISA_API_KEY` | your AISA Twitter search key |
-| `APP_USERNAME` | HTTP Basic Auth username (default `radar`) |
-| `APP_PASSWORD` | a strong password — the UI and every `/api/*` route require it |
+| `APP_PASSWORD` | the access key (a strong password) — enter it in the scan popover |
 
-`APP_PASSWORD` is mandatory on Vercel: if it is missing, all requests are rejected
+`APP_PASSWORD` is mandatory on Vercel: if it is missing, API requests are rejected
 (fail closed). The other API keys remain optional. `vercel.json` points
 `outputDirectory` at an empty `public/` directory so no static copy of the UI can
-bypass the auth check. Then deploy.
+bypass the API gate. Then deploy.
+
+The top-right **主题** selector switches between 跟随系统 / 深色 / 浅色; the choice is
+saved in localStorage (`radar.theme`) and "跟随系统" follows `prefers-color-scheme`.
 
 ---
 
@@ -137,8 +142,7 @@ bypass the auth check. Then deploy.
 | Variable | Description | Default |
 |----------|-------------|---------|
 | `AISA_API_KEY` | Twitter search key (required) | — |
-| `APP_USERNAME` | HTTP Basic Auth username (used on Vercel) | `radar` |
-| `APP_PASSWORD` | HTTP Basic Auth password (required on Vercel; unset = no auth locally) | — |
+| `APP_PASSWORD` | access key sent as `X-Radar-Key` (required on Vercel; unset = no auth locally) | — |
 | `AITDK_API_KEY` | Domain traffic key (optional) | — |
 | `QUERY_DOMAINS_KEY` | Domain registration-date key (optional) | — |
 | `PORT` | Listen port | `8787` |
