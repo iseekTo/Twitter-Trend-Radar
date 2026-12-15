@@ -136,7 +136,7 @@ Vercel 上必须设置 `APP_PASSWORD`，没设时所有请求一律拒绝（fail
 
 - 所有 key 从环境变量 / `.env` 读取，**代码里不含任何 key**。
 - `.env` 已被 `.gitignore` 忽略，不会误提交。
-- key 只存在本地代理进程，前端网页和浏览器都接触不到。
+- key 只存在服务端环境变量（或本地 `.env`），前端网页和浏览器都接触不到；Vercel 上保存在项目的 Environment Variables 里。
 - 如果你 fork 后改动过代码，提交前请再 `git grep` 一遍确认没有把 key 写进去。
 
 ---

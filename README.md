@@ -153,7 +153,7 @@ The greylist and deployment-platform suffix list live at the top of `server.py`
 
 - All keys are read from environment variables / `.env`. **No keys are stored in the code.**
 - `.env` is ignored by `.gitignore`, so it won't be committed by accident.
-- Keys live only in the local proxy process; the web page and browser never see them.
+- Keys live only in server-side environment variables (or a local `.env`); the web page and browser never see them. On Vercel they are stored as project Environment Variables.
 - If you fork and modify the code, `git grep` once before committing to make sure no key
   slipped in.
 
