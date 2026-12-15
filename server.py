@@ -18,7 +18,9 @@ import os
 import re
 import json
 import socket
+import base64
 import datetime
+import hmac
 import urllib.parse
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -64,6 +66,13 @@ QUERY_DOMAINS_BASE = os.environ.get(
     "QUERY_DOMAINS_BASE", "https://api.query.domains/api/v1").strip()
 
 PORT = int(os.environ.get("PORT", "8787"))
+
+# ---- 访问保护（HTTP Basic Auth）----
+# 部署到公网（Vercel）时必须设置 APP_USERNAME / APP_PASSWORD，否则一律拒绝访问。
+# 本地运行不设置 APP_PASSWORD 时保持免密，方便开发调试。
+APP_USERNAME = os.environ.get("APP_USERNAME", "radar").strip() or "radar"
+APP_PASSWORD = os.environ.get("APP_PASSWORD", "")
+ON_VERCEL = bool(os.environ.get("VERCEL"))
 
 # 简单的结果缓存，避免重复查同一个域名
 _whois_cache = {}
@@ -411,6 +420,28 @@ def extract_links(tweet):
     return clean
 
 
+def _is_authorized(headers):
+    """校验 HTTP Basic 凭据。
+
+    未设置 APP_PASSWORD 时：本地放行；在 Vercel 上一律拒绝（fail closed），
+    避免忘记配置密码导致公开可访问。
+    """
+    if not APP_PASSWORD:
+        return not ON_VERCEL
+    raw = headers.get("Authorization", "") or ""
+    if not raw.startswith("Basic "):
+        return False
+    try:
+        decoded = base64.b64decode(raw[6:].strip(), validate=True).decode("utf-8")
+    except Exception:
+        return False
+    user, sep, password = decoded.partition(":")
+    if not sep:
+        return False
+    return (hmac.compare_digest(user.encode("utf-8"), APP_USERNAME.encode("utf-8"))
+            and hmac.compare_digest(password.encode("utf-8"), APP_PASSWORD.encode("utf-8")))
+
+
 class Handler(BaseHTTPRequestHandler):
     def _send_json(self, obj, code=200):
         body = json.dumps(obj).encode("utf-8")
@@ -423,7 +454,24 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self, *args):
         pass  # 安静点
 
+    def _check_auth(self):
+        """未通过 Basic Auth 时回 401 并返回 False（调用方应直接 return）。"""
+        if _is_authorized(self.headers):
+            return True
+        body = "需要登录才能访问 Twitter Trend Radar".encode("utf-8")
+        self.send_response(401)
+        self.send_header("WWW-Authenticate", 'Basic realm="Trend Radar", charset="UTF-8"')
+        self.send_header("Content-Type", "text/plain; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(body)
+        return False
+
     def do_GET(self):
+        if not self._check_auth():
+            return
+
         parsed = urllib.parse.urlparse(self.path)
         qs = urllib.parse.parse_qs(parsed.query)
 
@@ -435,6 +483,7 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_response(200)
                 self.send_header("Content-Type", "text/html; charset=utf-8")
                 self.send_header("Content-Length", str(len(body)))
+                self.send_header("Cache-Control", "private, no-store")
                 self.end_headers()
                 self.wfile.write(body)
             except FileNotFoundError:
@@ -491,8 +540,31 @@ class Handler(BaseHTTPRequestHandler):
                 data = aisa_get("/twitter/tweet/advanced_search",
                                {"query": q, "queryType": "Latest"})
             except urllib.error.HTTPError as e:
+                raw = e.read().decode("utf-8", "ignore")
+                err_code = ""
+                err_msg = ""
+                try:
+                    j = json.loads(raw)
+                    err = j.get("error") if isinstance(j, dict) else None
+                    if isinstance(err, dict):
+                        err_code = str(err.get("code") or "")
+                        err_msg = str(err.get("message") or "")
+                    elif err:
+                        err_msg = str(err)
+                except Exception:
+                    pass
+                message = err_msg or f"AISA API 返回 HTTP {e.code}"
+                if e.code == 402 and err_code == "insufficient_wallet_balance":
+                    message = ("AISA 钱包余额不足（insufficient_wallet_balance）：请到 "
+                               "https://console.aisa.one/billing 充值后重试")
+                elif e.code == 402 and err_code == "insufficient_api_key_balance":
+                    message = ("这个 AISA API Key 的可用额度已用完，请到 "
+                               "https://console.aisa.one 检查额度")
+                elif e.code == 401:
+                    message = "AISA API Key 无效或已失效（HTTP 401）"
                 self._send_json({"error": "aisa_http_error", "code": e.code,
-                                 "body": e.read().decode("utf-8", "ignore")}, 502)
+                                 "error_code": err_code, "message": message,
+                                 "body": raw}, 502)
                 return
             except Exception as e:
                 msg = str(e)

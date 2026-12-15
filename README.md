@@ -95,6 +95,27 @@ Open the URL printed in the terminal (default http://127.0.0.1:8787) and start s
 
 > Requires Python 3 (built-in is fine). **No pip install needed.**
 
+### 4. Deploy on Vercel (optional)
+
+This repo ships a Vercel-ready deployment of the same app:
+
+- `api/search.py`, `api/enrich.py`, `api/status.py` — the three API endpoints as Python Functions.
+- `api/page.py` — serves the UI behind the same HTTP Basic Auth gate.
+- `vercel.json` — rewrites `/` to `api/page.py`; `outputDirectory` is an intentionally empty `public/` so no static copy of the UI bypasses auth.
+- `server.py` — the shared implementation used by both local and Vercel.
+
+1. Fork this repo and import the fork in Vercel (Framework Preset: **Other**).
+2. Add these Environment Variables before deploying:
+
+| Variable | Value |
+|----------|-------|
+| `AISA_API_KEY` | your AISA Twitter search key |
+| `APP_USERNAME` | HTTP Basic Auth username (default `radar`) |
+| `APP_PASSWORD` | a strong password — the UI and every `/api/*` route require it |
+
+`APP_PASSWORD` is mandatory on Vercel: if it is missing, all requests are rejected
+(fail closed). The other API keys remain optional. Then deploy.
+
 ---
 
 ## Usage
@@ -116,6 +137,8 @@ Open the URL printed in the terminal (default http://127.0.0.1:8787) and start s
 | Variable | Description | Default |
 |----------|-------------|---------|
 | `AISA_API_KEY` | Twitter search key (required) | — |
+| `APP_USERNAME` | HTTP Basic Auth username (used on Vercel) | `radar` |
+| `APP_PASSWORD` | HTTP Basic Auth password (required on Vercel; unset = no auth locally) | — |
 | `AITDK_API_KEY` | Domain traffic key (optional) | — |
 | `QUERY_DOMAINS_KEY` | Domain registration-date key (optional) | — |
 | `PORT` | Listen port | `8787` |

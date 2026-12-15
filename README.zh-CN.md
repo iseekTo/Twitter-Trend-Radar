@@ -83,6 +83,27 @@ python3 server.py
 
 > 需要 Python 3（系统自带即可），**无需 pip install 任何依赖**。
 
+### 4. 部署到 Vercel（可选）
+
+仓库已带好 Vercel 部署配置，和本地是同一份代码：
+
+- `api/search.py`、`api/enrich.py`、`api/status.py` — 三个 HTTP 接口，部署为 Python Functions。
+- `api/page.py` — 提供页面本身，和接口一样走 HTTP Basic Auth 鉴权。
+- `vercel.json` — 把 `/` 重写到 `api/page.py`；`outputDirectory` 指向空的 `public/`，避免静态页面绕过鉴权。
+- `server.py` — 本地和 Vercel 共用的实现。
+
+1. Fork 本仓库，在 Vercel 导入这个 fork（Framework Preset 选 **Other**）。
+2. 部署前添加环境变量：
+
+| 变量 | 值 |
+|------|-----|
+| `AISA_API_KEY` | 你的 AISA Twitter 搜索 key |
+| `APP_USERNAME` | HTTP Basic Auth 用户名（默认 `radar`） |
+| `APP_PASSWORD` | 一个足够强的密码 — 页面和所有 `/api/*` 接口都需要它 |
+
+Vercel 上必须设置 `APP_PASSWORD`，没设时所有请求一律拒绝（fail closed）。
+其它 API key 仍然是可选的。然后部署即可。
+
 ---
 
 ## 使用
@@ -102,6 +123,8 @@ python3 server.py
 | 变量 | 说明 | 默认 |
 |------|------|------|
 | `AISA_API_KEY` | Twitter 搜索 key（必需） | — |
+| `APP_USERNAME` | HTTP Basic Auth 用户名（Vercel 部署用） | `radar` |
+| `APP_PASSWORD` | HTTP Basic Auth 密码（Vercel 上必需；本地不设则免密） | — |
 | `AITDK_API_KEY` | 域名流量 key（可选） | — |
 | `QUERY_DOMAINS_KEY` | 域名注册时间 key（可选） | — |
 | `PORT` | 监听端口 | `8787` |
