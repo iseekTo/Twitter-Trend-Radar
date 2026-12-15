@@ -97,14 +97,12 @@ Open the URL printed in the terminal (default http://127.0.0.1:8787) and start s
 
 ### 4. Deploy on Vercel (optional)
 
-This repo ships a Vercel-ready deployment of the same app:
+This repo is Vercel-ready. Vercel detects the root `server.py` as the Python
+entrypoint, so its `Handler` serves **every** route — the UI plus `/api/status`,
+`/api/search` and `/api/enrich`. That means the HTTP Basic Auth check inside
+`Handler` protects all of them.
 
-- `api/search.py`, `api/enrich.py`, `api/status.py` — the three API endpoints as Python Functions.
-- `api/page.py` — serves the UI behind the same HTTP Basic Auth gate.
-- `vercel.json` — rewrites `/` to `api/page.py`; `outputDirectory` is an intentionally empty `public/` so no static copy of the UI bypasses auth.
-- `server.py` — the shared implementation used by both local and Vercel.
-
-1. Fork this repo and import the fork in Vercel (Framework Preset: **Other**).
+1. Fork this repo and import the fork in Vercel (leave the auto-detected Python preset as is).
 2. Add these Environment Variables before deploying:
 
 | Variable | Value |
@@ -114,7 +112,9 @@ This repo ships a Vercel-ready deployment of the same app:
 | `APP_PASSWORD` | a strong password — the UI and every `/api/*` route require it |
 
 `APP_PASSWORD` is mandatory on Vercel: if it is missing, all requests are rejected
-(fail closed). The other API keys remain optional. Then deploy.
+(fail closed). The other API keys remain optional. `vercel.json` points
+`outputDirectory` at an empty `public/` directory so no static copy of the UI can
+bypass the auth check. Then deploy.
 
 ---
 
