@@ -181,7 +181,9 @@
   .pop-desc code{font-size:10.5px;color:var(--signal-soft)}
   .popover input{width:100%;font-size:13px}
   .pop-err{font-size:11px;min-height:17px;margin-top:6px;color:var(--red)}
-  .pop-actions{display:flex;gap:8px;justify-content:flex-end;margin-top:8px}
+  .pop-actions{display:flex;gap:8px;justify-content:flex-end;align-items:center;margin-top:8px}
+  .keyclear{background:none;border:0;padding:0;margin-right:auto;font:inherit;font-size:10.5px;color:var(--ink-faint);cursor:pointer;text-decoration:underline;text-underline-offset:2px}
+  .keyclear:hover{color:var(--ink-dim)}
   .popover .go,.popover .ghost{padding:8px 13px;font-size:12px}
   button.go{
     background:var(--signal);color:var(--on-signal);border:none;border-radius:8px;
@@ -373,6 +375,7 @@
           <input id="keyInput" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="输入访问密钥…">
           <div class="pop-err" id="keyErr" aria-live="polite"></div>
           <div class="pop-actions">
+            <button type="button" class="keyclear" id="keyClear">清除本机密钥</button>
             <button type="button" class="ghost" id="keyCancel">取消</button>
             <button type="button" class="go" id="keySubmit">解锁</button>
           </div>
@@ -627,6 +630,12 @@ async function submitAccessKey(){
 $("#keybtn").onclick = ()=>{ if(keyPop.hidden) openKeyPop("", null); else closeKeyPop(); };
 $("#keyCancel").onclick = closeKeyPop;
 $("#keySubmit").onclick = submitAccessKey;
+$("#keyClear").onclick = ()=>{
+  rememberAccessKey("");
+  keyInput.value = "";
+  setLockedUI();
+  keyErr.textContent = "已清除本机密钥，下次扫描需要重新输入";
+};
 keyInput.addEventListener("keydown", e=>{
   if(e.key === "Enter"){ e.preventDefault(); submitAccessKey(); }
 });
